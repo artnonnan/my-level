@@ -179,7 +179,7 @@ const logTool: Tool = {
       places: { type: "array", items: { type: "string" }, description: "Thai provinces or countries by Thai/English name or code (TH-50, JP)" },
       pr: { type: "boolean", description: "Personal record" },
       endorsed: { type: "boolean", description: "Partner or the person involved confirmed it" },
-      private: { type: "boolean", description: "Hide details from the public site (XP still counts)" },
+      private: { type: "boolean", description: "Mark as private. The site is owner-only now, so this only tags the entry (XP still counts)" },
       details: { type: "object", additionalProperties: { type: "string" }, description: "Extra fields of the type, e.g. {author: '...'}" },
     },
     required: ["type", "title"],

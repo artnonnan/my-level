@@ -8,7 +8,7 @@ import { EntryForm } from "./EntryForm";
 import { EntrySheet } from "./EntrySheet";
 import { LevelCard } from "./LevelCard";
 import { LevelUpOverlay } from "./LevelUpOverlay";
-import { PinSheet } from "./PinSheet";
+import { LoginScreen } from "./LoginScreen";
 
 const NAV = [
   { href: "/", label: "ตัวละคร", icon: "🧙" },
@@ -21,7 +21,16 @@ const NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const s = useStore();
   const path = usePathname();
-  const nav = s.canEdit ? [...NAV, { href: "/manage", label: "จัดการ", icon: "⚙️" }] : NAV;
+  const nav = [...NAV, { href: "/manage", label: "จัดการ", icon: "⚙️" }];
+
+  if (s.auth === "checking") {
+    return (
+      <div className="flex h-[100dvh] items-center justify-center">
+        <div className="pixel animate-pulse text-xs text-muted">LOADING…</div>
+      </div>
+    );
+  }
+  if (s.auth === "out") return <LoginScreen />;
 
   return (
     <>
@@ -47,15 +56,16 @@ export function Shell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          {s.canEdit ? (
-            <button onClick={() => void s.logout()} className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-ink" title="ออกจากโหมดแก้ไข">
-              🔓
-            </button>
-          ) : (
-            <button onClick={() => s.open({ kind: "pin" })} className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-ink" title="เข้าโหมดแก้ไข">
-              🔒
-            </button>
-          )}
+          <button
+            onClick={() => {
+              if (confirm("ออกจากระบบในเครื่องนี้?")) void s.logout();
+            }}
+            className="shrink-0 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-ink"
+            title="ออกจากระบบ"
+            aria-label="ออกจากระบบ"
+          >
+            🚪
+          </button>
         </div>
       </header>
 
@@ -84,7 +94,6 @@ export function Shell({ children }: { children: ReactNode }) {
       {s.data && s.history && s.sheet?.kind === "entry" && <EntrySheet id={s.sheet.id} />}
       {s.data && s.history && s.sheet?.kind === "form" && <EntryForm entry={s.sheet.entry} initialTypeId={s.sheet.typeId} />}
       {s.data && s.history && s.sheet?.kind === "level" && <LevelCard scope={s.sheet.scope} level={s.sheet.level} />}
-      {s.sheet?.kind === "pin" && <PinSheet />}
 
       <LevelUpOverlay />
 

@@ -30,7 +30,7 @@ export function EntryForm({ entry, initialTypeId }: { entry: Entry | null; initi
   const [cover, setCover] = useState(entry?.cover_url ?? "");
   const [pr, setPr] = useState(entry?.pr ?? false);
   const [endorsed, setEndorsed] = useState(entry?.endorsed ?? false);
-  const [priv, setPriv] = useState(entry?.private ?? false);
+  const priv = entry?.private ?? false;
   const [places, setPlaces] = useState<string[]>(existingStep?.places ?? []);
   const [placeKind, setPlaceKind] = useState<PlaceKind>("province");
   const [placeQuery, setPlaceQuery] = useState("");
@@ -216,7 +216,6 @@ export function EntryForm({ entry, initialTypeId }: { entry: Entry | null; initi
         <div className="flex flex-wrap gap-2">
           {(type?.pr_bonus ?? 0) > 0 && <Toggle checked={pr} onChange={setPr} label={`🏆 Personal Record (+${type?.pr_bonus})`} />}
           <Toggle checked={endorsed} onChange={setEndorsed} label="❤️ แฟน / คนที่เกี่ยวข้องรับรอง" />
-          <Toggle checked={priv} onChange={setPriv} label="🔒 ส่วนตัว (คนอื่นเห็นแค่ XP)" />
         </div>
 
         <div className="space-y-2 rounded-xl border border-gold/30 bg-gold/5 p-3">

@@ -62,7 +62,6 @@ export function EntrySheet({ id }: { id: string }) {
           )}
           {entry.pr && <span className="rounded bg-gold/20 px-1.5 text-xs text-gold">🏆 PR</span>}
           {entry.endorsed && <span className="rounded bg-pink-500/20 px-1.5 text-xs text-pink-300">❤️ รับรองแล้ว</span>}
-          {entry.private && <span className="rounded bg-line px-1.5 text-xs">🔒 ส่วนตัว</span>}
           {entry.deleted_at && <span className="rounded bg-danger/20 px-1.5 text-xs text-danger">ลบแล้ว</span>}
         </div>
 

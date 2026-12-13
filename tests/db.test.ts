@@ -91,7 +91,7 @@ describe("edit PIN and RLS", () => {
     expect(editor).toBe(true);
   });
 
-  it("hides private entries from visitors while their XP still counts", async () => {
+  it("shows nothing to visitors and everything to the owner", async () => {
     const partner = await trackId("partner");
     const book = await typeId("book");
     const knowledge = await trackId("knowledge");
@@ -99,16 +99,16 @@ describe("edit PIN and RLS", () => {
     await saveEntry({ type_id: await typeId("drive-partner"), title: "ส่งแฟน", date: "2026-01-11", private: true }, { [partner]: 5 });
 
     const visible = await asRole(db, "anon", null, async () => (await db.query<{ title: string }>("select title from entries")).rows);
-    expect(visible.map((r) => r.title)).toEqual(["Clean Code"]);
-    const privXp = await asRole(db, "anon", null, async () => (await db.query("select * from entry_xp where track_id = $1", [partner])).rows);
-    expect(privXp).toHaveLength(0);
+    expect(visible).toHaveLength(0);
+    expect(await ledger("anon", null)).toHaveLength(0);
+    const sums = await asRole(db, "anon", null, async () => (await db.query("select * from track_xp()")).rows);
+    expect(sums).toHaveLength(0);
 
-    const pub = await ledger("anon", null);
-    expect(pub).toHaveLength(2);
-    expect(pub.find((r) => r.private)?.xp[partner]).toBe(5);
-
-    const sums = await asRole(db, "anon", null, async () => (await db.query<{ track_id: string; xp: number }>("select * from track_xp()")).rows);
-    expect(Number(sums.find((s) => s.track_id === partner)?.xp)).toBe(5);
+    const own = await ledger("anon", token);
+    expect(own).toHaveLength(2);
+    expect(own.find((r) => r.private)?.xp[partner]).toBe(5);
+    const ownSums = await asRole(db, "anon", token, async () => (await db.query<{ track_id: string; xp: number }>("select * from track_xp()")).rows);
+    expect(Number(ownSums.find((s) => s.track_id === partner)?.xp)).toBe(5);
 
     const asEditor = await asRole(db, "anon", token, async () => (await db.query<{ title: string }>("select title from entries order by date")).rows);
     expect(asEditor.map((r) => r.title)).toEqual(["Clean Code", "ส่งแฟน"]);
@@ -130,9 +130,9 @@ describe("edit PIN and RLS", () => {
 
   it("soft deletes entries so they leave the ledger but stay in the table", async () => {
     const id = await saveEntry({ type_id: await typeId("book"), title: "Temp", date: "2026-02-01" }, { [await trackId("knowledge")]: 10 });
-    expect((await ledger("anon", null)).some((r) => r.id === id)).toBe(true);
+    expect((await ledger("anon", token)).some((r) => r.id === id)).toBe(true);
     await asRole(db, "anon", token, () => db.query("select set_entry_deleted($1, true)", [id]));
-    expect((await ledger("anon", null)).some((r) => r.id === id)).toBe(false);
+    expect((await ledger("anon", token)).some((r) => r.id === id)).toBe(false);
     expect((await db.query("select 1 from entries where id = $1", [id])).rows).toHaveLength(1);
   });
 });

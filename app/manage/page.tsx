@@ -19,7 +19,7 @@ const TABS = [
 export default function ManagePage() {
   const s = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("tracks");
-  if (!s.canEdit) return <Empty>ต้องเข้าโหมดแก้ไขก่อน (กด 🔒 มุมขวาบน)</Empty>;
+  if (!s.canEdit) return <Empty>ต้องเข้าสู่ระบบก่อน</Empty>;
 
   return (
     <div className="space-y-4">

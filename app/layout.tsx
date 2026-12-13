@@ -11,6 +11,7 @@ const pixel = Press_Start_2P({ subsets: ["latin"], weight: "400", variable: "--f
 export const metadata: Metadata = {
   title: "My Level",
   description: "Level ของชีวิต จากทุกอย่างที่ได้เรียนรู้และได้ทำ",
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

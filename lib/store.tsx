@@ -12,12 +12,14 @@ export type { Data };
 export type SheetRef =
   | { kind: "entry"; id: string }
   | { kind: "form"; entry: Entry | null; typeId?: string }
-  | { kind: "pin" }
   | { kind: "level"; scope: string; level: number };
 
 export type Celebration = { id: number; lines: { scope: string; level: number }[] };
 
+export type AuthState = "checking" | "out" | "in";
+
 export type Store = {
+  auth: AuthState;
   data: Data | null;
   history: History | null;
   error: string | null;
@@ -30,7 +32,7 @@ export type Store = {
   celebration: Celebration | null;
   celebrate: (lines: Celebration["lines"]) => void;
   clearCelebration: () => void;
-  login: (pin: string) => Promise<string | null>;
+  login: (pin: string, remember: boolean) => Promise<string | null>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   saveEntry: (entry: Partial<Entry> & { type_id: string; title: string; date: string }, xp: Record<string, number>, places: string[]) => Promise<string | null>;
@@ -56,14 +58,26 @@ export function useStore(): Store {
 
 const TOKEN_KEY = "editToken";
 
-function storeToken(token: string | null) {
+// A remembered login lives in localStorage (kept across restarts, the server slides it 180 days).
+// Otherwise it lives in sessionStorage (gone when the browser closes, the server ends it after 12 hours).
+function storeToken(token: string | null, remember = true) {
   try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    if (token) (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
   } catch {}
 }
 
+function readToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [auth, setAuth] = useState<AuthState>("checking");
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<string | null>(null);
@@ -78,6 +92,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setEditToken(null);
     storeToken(null);
     setEditor(null);
+    setData(null);
+    setAuth("out");
   }, []);
 
   const notify = useCallback((msg: string) => {
@@ -86,53 +102,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
+  const authRef = useRef<AuthState>("checking");
+  authRef.current = auth;
+
   const refresh = useCallback(async () => {
+    if (authRef.current !== "in") return;
     try {
-      setData(await fetchData(db()));
+      const [name, next] = await Promise.all([
+        db().rpc("check_edit_session").then(({ data: n }) => (typeof n === "string" && n ? n : null)),
+        fetchData(db()).catch((e: unknown) => e),
+      ]);
+      if (!name) {
+        dropEditor();
+        return;
+      }
+      if (next instanceof Error || !(next && typeof next === "object" && "settings" in next)) throw next;
+      setData(next as Data);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [dropEditor]);
 
   useEffect(() => {
-    let token: string | null = null;
-    try {
-      token = localStorage.getItem(TOKEN_KEY);
-    } catch {}
-    if (!token) return;
+    const token = readToken();
+    if (!token) {
+      setAuth("out");
+      return;
+    }
     setEditToken(token);
     db()
       .rpc("check_edit_session")
-      .then(({ data: name }) => {
+      .then(({ data: name, error: err }) => {
         if (typeof name === "string" && name) {
           setEditor(name);
+          authRef.current = "in";
+          setAuth("in");
           void refresh();
+        } else if (err) {
+          // Network or server trouble: keep the token and let the person retry.
+          setError(err.message);
+          setAuth("out");
         } else dropEditor();
       });
   }, [dropEditor, refresh]);
 
   useEffect(() => {
-    void refresh();
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let channel: ReturnType<ReturnType<typeof db>["channel"]> | null = null;
-    try {
-      channel = db()
-        .channel("all-changes")
-        .on("postgres_changes", { event: "*", schema: "public" }, () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => void refresh(), 300);
-        })
-        .subscribe();
-    } catch {}
+    if (auth !== "in") return;
     const onFocus = () => void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
-      if (timer) clearTimeout(timer);
-      if (channel) void db().removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [auth, refresh]);
 
   const history = useMemo(() => {
     if (!data || !data.curves.length) return null;
@@ -184,6 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const store: Store = {
+    auth,
     data,
     history,
     error,
@@ -197,15 +225,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     celebrate,
     clearCelebration: () => setCelebration(null),
     refresh,
-    login: async (pin) => {
-      const { data: res, error: err } = await db().rpc("login_edit", { p_pin: pin, p_name: "owner" });
+    login: async (pin, remember) => {
+      let { data: res, error: err } = await db().rpc("login_owner", { p_pin: pin, p_remember: remember });
+      // Until migration 006 is applied the database only has login_edit, which works the same way
+      // except that the server does not end sessions by itself.
+      if (err && (err.code === "PGRST202" || /login_owner/.test(err.message))) {
+        ({ data: res, error: err } = await db().rpc("login_edit", { p_pin: pin, p_name: "owner" }));
+      }
       if (err) return err.message;
       const r = res as { ok: boolean; token?: string; name?: string; error?: string };
-      if (!r.ok || !r.token) return r.error ?? "เข้าโหมดแก้ไขไม่สำเร็จ";
+      if (!r.ok || !r.token) return r.error ?? "เข้าสู่ระบบไม่สำเร็จ";
       setEditToken(r.token);
-      storeToken(r.token);
+      storeToken(r.token, remember);
       setEditor(r.name ?? "owner");
-      notify("เข้าโหมดแก้ไขแล้ว");
+      setError(null);
+      authRef.current = "in";
+      setAuth("in");
       await refresh();
       return null;
     },
@@ -213,8 +248,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await db().rpc("logout_edit");
       dropEditor();
       setSheet(null);
-      notify("ออกจากโหมดแก้ไขแล้ว");
-      await refresh();
     },
     saveEntry: async (entry, xp, places) => {
       let id: string | null = null;
