@@ -11,7 +11,7 @@
     "test": "vitest run",
     "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "db:set-pin": "node --env-file=.env.local scripts/set-pin.mjs",
-    "db:verify": "node --env-file=.env.local scripts/verify-db.mjs",
+    "db:verify": "node --experimental-websocket --env-file=.env.local scripts/verify-db.mjs",
     "maps": "node scripts/gen-maps.mjs"
   },
   "dependencies": {
@@ -43,5 +43,8 @@
   },
   "overrides": {
     "magic-string": "0.30.21"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

@@ -79,7 +79,7 @@ export function GeoMap({
               key={sh.id}
               d={sh.d}
               className={`province ${onPick ? "cursor-pointer" : ""}`}
-              fill={n ? color : "#1b2140"}
+              fill={n ? color : "#28305a"}
               fillOpacity={n ? alpha : 1}
               stroke={isFresh ? "#fbbf24" : hover === sh.id ? "#eef0ff" : "#0d1020"}
               strokeWidth={isFresh ? 2 : kind === "thailand" ? 0.7 : 0.4}

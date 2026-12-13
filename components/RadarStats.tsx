@@ -28,7 +28,7 @@ export function RadarStats({ tracks, levels, size = 300, onPick }: { tracks: Tra
   const poly = tracks.map((t, i) => pt(i, Math.min(1, (levels[t.id] ?? 1) / top)).join(",")).join(" ");
 
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto w-full max-w-[340px]">
+    <svg viewBox={`0 0 ${size} ${size + 18}`} className="mx-auto w-full max-w-[340px]">
       <defs>
         <radialGradient id="radar-fill">
           <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.55" />
@@ -60,7 +60,7 @@ export function RadarStats({ tracks, levels, size = 300, onPick }: { tracks: Tra
           </g>
         );
       })}
-      <text x={c} y={size - 4} textAnchor="middle" fontSize={8} fill="#8f97c4">
+      <text x={c} y={size + 14} textAnchor="middle" fontSize={8} fill="#8f97c4">
         เต็มวง = Lv.{top}
       </text>
     </svg>
