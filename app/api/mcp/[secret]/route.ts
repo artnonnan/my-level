@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { handleRpc, type RpcMessage, type RpcResponse, type ToolCtx } from "@/lib/mcp";
-import { loadAsEditor, saveAsEditor } from "@/lib/serverDb";
+import { addTypeAsEditor, loadAsEditor, saveAsEditor } from "@/lib/serverDb";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ secret:
   }
 
   const origin = new URL(req.url).origin;
-  const ctx: ToolCtx = { load: loadAsEditor, save: saveAsEditor, today: bangkokToday, siteUrl: process.env.SITE_URL ?? origin };
+  const ctx: ToolCtx = { load: loadAsEditor, save: saveAsEditor, addType: addTypeAsEditor, today: bangkokToday, siteUrl: process.env.SITE_URL ?? origin };
   const batch = Array.isArray(body);
   const messages = (batch ? body : [body]) as RpcMessage[];
   const responses = (await Promise.all(messages.map((m) => handleRpc(m, ctx)))).filter((r): r is RpcResponse => r !== null);

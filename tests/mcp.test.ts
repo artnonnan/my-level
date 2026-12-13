@@ -23,6 +23,8 @@ beforeAll(async () => {
     load: () => loadData(db),
     save: (entry, xp, places) =>
       asRole(db, "anon", token, async () => (await db.query<{ id: string }>("select save_entry($1::jsonb, $2::jsonb, $3::text[]) as id", [JSON.stringify(entry), JSON.stringify(xp), places])).rows[0].id),
+    addType: (type) =>
+      asRole(db, "anon", token, async () => (await db.query<{ id: string }>("insert into activity_types (slug, name, icon, default_xp, unit, xp_per_unit, pr_bonus, uses_places, first_visit_xp, revisit_xp, fields, default_tracks, repeatable, sort_order) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14) returning id", [type.slug, type.name, type.icon, type.default_xp, type.unit, type.xp_per_unit, type.pr_bonus, type.uses_places, type.first_visit_xp, type.revisit_xp, JSON.stringify(type.fields), JSON.stringify(type.default_tracks), type.repeatable, type.sort_order])).rows[0].id),
     today: () => day,
     siteUrl: "https://example.test",
   };
@@ -35,7 +37,7 @@ describe("MCP protocol", () => {
     expect(await handleRpc({ jsonrpc: "2.0", method: "notifications/initialized" }, ctx)).toBeNull();
     const list = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, ctx);
     const names = (list?.result as { tools: { name: string }[] }).tools.map((t) => t.name);
-    expect(names).toEqual(["get_status", "list_activity_types", "log_activity", "explain_level", "search_entries", "find_places"]);
+    expect(names).toEqual(["get_status", "list_activity_types", "log_activity", "explain_level", "search_entries", "find_places", "add_activity_type"]);
     expect((await handleRpc({ jsonrpc: "2.0", id: 3, method: "nope" }, ctx))?.error?.code).toBe(-32601);
   });
 
@@ -92,6 +94,18 @@ describe("tools", () => {
     expect(r.xp_by_track).toEqual({ finance: 30 });
     const s = await call("get_status");
     expect(s.tracks.find((t: { slug: string }) => t.slug === "finance")).toMatchObject({ xp: 30 });
+  });
+
+  it("adds a new activity type without touching existing ones", async () => {
+    const before = (await ctx.load()).types.find((t) => t.slug === "book");
+    const r = await call("add_activity_type", { slug: "podcast", name: "ฟัง podcast", icon: "🎧", unit: "นาที", per_unit: 0.3, tracks: { knowledge: 100 }, repeatable: true, fields: [{ key: "show", label: "รายการ", type: "text" }] });
+    expect(r).toMatchObject({ added: true, slug: "podcast", xp: { base: 0, per_unit: 0.3 }, tracks: { knowledge: 100 }, repeatable: true });
+    const logged = await call("log_activity", { type: "podcast", title: "ep 1", amount: 40, date: "2026-11-26" });
+    expect(logged.xp_by_track).toEqual({ knowledge: 12 });
+    await expect(call("add_activity_type", { slug: "book", name: "x", tracks: { knowledge: 100 } })).rejects.toThrow("มีประเภท");
+    await expect(call("add_activity_type", { slug: "bad slug", name: "x", tracks: { knowledge: 100 } })).rejects.toThrow("slug");
+    await expect(call("add_activity_type", { slug: "nope", name: "x", tracks: { atlantis: 100 } })).rejects.toThrow("ไม่พบสาย");
+    expect((await ctx.load()).types.find((t) => t.slug === "book")).toEqual(before);
   });
 
   it("searches entries and finds places", async () => {

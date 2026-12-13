@@ -41,6 +41,7 @@ Import repo นี้แล้วตั้ง Environment Variables ดังน
 | `log_activity` | บันทึกกิจกรรม ใช้สูตร XP เดียวกับหน้าเว็บ แล้วตอบกลับว่า Level ไหนขึ้นและได้ badge อะไร |
 | `explain_level` | ตอบว่า Level นี้มาจากรายการไหนบ้าง และรายการไหนพาข้าม |
 | `search_entries`, `list_activity_types`, `find_places` | ค้นหารายการ ดูประเภทกิจกรรม และหาสถานที่ |
+| `add_activity_type` | เพิ่มประเภทกิจกรรมใหม่ (เพิ่มได้อย่างเดียว ไม่แก้ของเดิม) |
 
 ทุกอย่างที่ Duet บันทึกจะขึ้นในประวัติการแก้ไขว่า `claude-duet` เป็นคนทำ ถ้าต้องการตัดสิทธิ์ ให้เปลี่ยน `MCP_SECRET` หรือรัน `npm run db:set-pin`
 

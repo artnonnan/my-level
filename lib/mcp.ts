@@ -1,14 +1,18 @@
 import type { Data } from "./data";
 import { ancestorsOf, childrenOf, daysBetween, progress, topTracks } from "./leveling";
 import { OVERALL, band, buildHistory, ruleProgress, scopeLevel, streakNow, type History } from "./trace";
-import type { Entry, Place } from "./types";
+import type { ActivityType, Entry, FieldDef, Place } from "./types";
 import { splitXp, suggestXp, weightsToTrackIds } from "./xp";
 
 export type SaveFn = (entry: Partial<Entry> & { type_id: string; title: string; date: string }, xp: Record<string, number>, places: string[]) => Promise<string>;
 
+export type NewActivityType = Omit<ActivityType, "id" | "archived">;
+export type AddTypeFn = (type: NewActivityType) => Promise<string>;
+
 export type ToolCtx = {
   load: () => Promise<Data>;
   save: SaveFn;
+  addType: AddTypeFn;
   today: () => string;
   siteUrl?: string;
 };
@@ -342,7 +346,86 @@ const placesTool: Tool = {
   },
 };
 
-export const TOOLS: Tool[] = [statusTool, typesTool, logTool, explainTool, searchTool, placesTool];
+const FIELD_TYPES = ["text", "textarea", "number", "url", "date"];
+
+const addTypeTool: Tool = {
+  name: "add_activity_type",
+  title: "เพิ่มประเภทกิจกรรม",
+  description:
+    "Add a new activity type that the owner can log (for example a podcast or a reading session). Create only: it never changes or removes an existing type, and past entries keep their XP. XP per entry = base + amount × per_unit. tracks maps track slugs to weights, e.g. {knowledge: 100}. Only add a type the owner asked for.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      slug: { type: "string", description: "Lowercase a-z, 0-9 and -, e.g. podcast" },
+      name: { type: "string", description: "Display name, e.g. ฟัง podcast" },
+      icon: { type: "string", description: "One emoji" },
+      unit: { type: "string", description: "Unit of amount, e.g. นาที, หน้า, km. Omit for none" },
+      base_xp: { type: "integer", minimum: 0, maximum: 1000 },
+      per_unit: { type: "number", minimum: 0, maximum: 1000 },
+      pr_bonus: { type: "integer", minimum: 0, maximum: 1000 },
+      tracks: { type: "object", additionalProperties: { type: "number" }, description: "Track slug → weight, e.g. {knowledge: 100}" },
+      repeatable: { type: "boolean", description: "A habit logged often (counts toward daily streaks)" },
+      fields: {
+        type: "array",
+        items: { type: "object", properties: { key: { type: "string" }, label: { type: "string" }, type: { type: "string", enum: FIELD_TYPES } }, required: ["key", "label"] },
+        description: "Extra fields stored in details",
+      },
+      sort_order: { type: "integer" },
+    },
+    required: ["slug", "name", "tracks"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  run: async (args, ctx) => {
+    const d = await ctx.load();
+    const slug = String(args.slug ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(slug)) throw new Error("slug ใช้ได้แค่ a-z 0-9 และ -");
+    if (d.types.some((t) => t.slug === slug)) throw new Error(`มีประเภท "${slug}" อยู่แล้ว · เครื่องมือนี้เพิ่มได้อย่างเดียว แก้ของเดิมที่หน้า ⚙️ จัดการ`);
+    const name = String(args.name ?? "").trim();
+    if (!name) throw new Error("ต้องมี name");
+    const num = (v: unknown, label: string) => {
+      const n = v == null ? 0 : Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1000) throw new Error(`${label} ต้องอยู่ระหว่าง 0-1000`);
+      return n;
+    };
+    const tracks: Record<string, number> = {};
+    for (const [k, v] of Object.entries((args.tracks as Record<string, unknown>) ?? {})) {
+      const t = d.tracks.find((x) => x.slug === k.toLowerCase() && !x.archived);
+      if (!t) throw new Error(`ไม่พบสาย "${k}" · สายที่มี: ${d.tracks.map((x) => x.slug).join(", ")}`);
+      const w = num(v, "น้ำหนักสาย");
+      if (w > 0) tracks[t.slug] = w;
+    }
+    if (!Object.keys(tracks).length) throw new Error("ต้องระบุอย่างน้อยหนึ่งสาย เช่น {knowledge: 100}");
+    const fields: FieldDef[] = (Array.isArray(args.fields) ? (args.fields as Record<string, unknown>[]) : []).map((f) => {
+      const key = String(f.key ?? "").trim();
+      const label = String(f.label ?? "").trim();
+      const type = String(f.type ?? "text");
+      if (!/^[a-z0-9_]+$/i.test(key) || !label || !FIELD_TYPES.includes(type)) throw new Error(`ช่องข้อมูลไม่ถูกต้อง: ${JSON.stringify(f)}`);
+      return { key, label, type: type as FieldDef["type"] };
+    });
+    const unit = args.unit == null || String(args.unit).trim() === "" ? null : String(args.unit).trim();
+    const row: NewActivityType = {
+      slug,
+      name,
+      icon: String(args.icon ?? "").trim() || "✨",
+      default_xp: Math.round(num(args.base_xp, "base_xp")),
+      unit,
+      xp_per_unit: unit ? num(args.per_unit, "per_unit") : 0,
+      pr_bonus: Math.round(num(args.pr_bonus, "pr_bonus")),
+      uses_places: false,
+      first_visit_xp: 0,
+      revisit_xp: 0,
+      fields,
+      default_tracks: tracks,
+      repeatable: !!args.repeatable,
+      sort_order: args.sort_order == null ? Math.max(0, ...d.types.map((t) => t.sort_order)) + 1 : Math.round(Number(args.sort_order)),
+    };
+    const id = await ctx.addType(row);
+    return { added: true, id, slug, name: row.name, icon: row.icon, unit, xp: { base: row.default_xp, per_unit: row.xp_per_unit }, tracks, repeatable: row.repeatable };
+  },
+};
+
+export const TOOLS: Tool[] = [statusTool, typesTool, logTool, explainTool, searchTool, placesTool, addTypeTool];
 
 export const SERVER_INSTRUCTIONS =
   "My Level is the owner's personal life-RPG. Everything they learn or do earns XP in life tracks and raises Levels. " +

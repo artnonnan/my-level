@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { fetchData, type Data } from "./data";
-import type { SaveFn } from "./mcp";
+import type { AddTypeFn, SaveFn } from "./mcp";
 import { must } from "./supabase";
 
 let token: string | null = null;
@@ -34,4 +34,10 @@ export async function loadAsEditor(): Promise<Data> {
 export const saveAsEditor: SaveFn = async (entry, xp, places) => {
   const c = await editorClient();
   return must(await c.rpc("save_entry", { p_entry: entry, p_xp: xp, p_places: places })) as string;
+};
+
+export const addTypeAsEditor: AddTypeFn = async (type) => {
+  const c = await editorClient();
+  const row = must(await c.from("activity_types").insert(type).select("id").single()) as { id: string };
+  return row.id;
 };
