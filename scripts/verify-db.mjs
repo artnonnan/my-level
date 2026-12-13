@@ -10,14 +10,18 @@ const check = (ok, label) => {
   if (!ok) failed++;
 };
 
-const tracks = await anon.from("tracks").select("slug");
-check(!tracks.error && tracks.data.length >= 6, `visitor can read tracks (${tracks.data?.length ?? 0})`);
+for (const t of ["settings", "tracks", "activity_types", "entries", "entry_xp", "entry_places", "achievements", "xp_curves", "bucket_list"]) {
+  const r = await anon.from(t).select("*").limit(1);
+  check(!r.error && r.data.length === 0, `visitor cannot read ${t}`);
+}
 const places = await anon.from("places").select("code", { count: "exact", head: true }).eq("kind", "province");
 check(places.count === 77, `77 provinces (${places.count})`);
 const ledger = await anon.rpc("ledger");
-check(!ledger.error, `ledger() works (${ledger.data?.length ?? 0} entries)`);
-const priv = await anon.from("entries").select("id").eq("private", true);
-check(!priv.error && priv.data.length === 0, "visitor cannot see private entries");
+check(!ledger.error && ledger.data.length === 0, `visitor gets nothing from ledger() (${ledger.data?.length ?? 0})`);
+const sums = await anon.rpc("track_xp");
+check(!sums.error && sums.data.length === 0, `visitor gets nothing from track_xp() (${sums.data?.length ?? 0})`);
+const login = await anon.rpc("login_owner", { p_pin: "x", p_remember: false });
+check(!login.error, "login_owner() exists (migration 006 applied)");
 const ins = await anon.from("tracks").insert({ slug: "hack-test", name: "x" });
 check(!!ins.error, "visitor cannot write");
 const log = await anon.from("change_log").select("id").limit(1);

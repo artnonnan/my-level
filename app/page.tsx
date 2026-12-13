@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { EntryCard } from "@/components/EntryCard";
 import { GeoMap } from "@/components/GeoMap";
+import { QuickLog, WeekAndHeatmap } from "@/components/Insights";
 import { RadarStats } from "@/components/RadarStats";
 import { TimeMachine } from "@/components/TimeMachine";
 import { XpBar } from "@/components/XpBar";
@@ -62,6 +63,10 @@ export default function CharacterSheet() {
           <XpBar xp={view.xp.overall} curve={h.curve} size="lg" />
         </div>
       </Card>
+
+      <QuickLog />
+
+      <WeekAndHeatmap />
 
       <TimeMachine history={h} index={index} onChange={setIndex} onLevelUp={onLevelUp} />
 

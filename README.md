@@ -2,7 +2,9 @@
 
 เว็บ Level ของชีวิต ทุกอย่างที่เรียนรู้หรือได้ทำจะให้ XP เข้า "สาย" ต่าง ๆ แล้วทำให้ Level ขึ้น สายเริ่มต้นมี ความรู้ การงาน ความสัมพันธ์ สุขภาพ สร้างสรรค์ และนักสำรวจ และย้อนดูได้ทุก Level ว่าผ่านอะไรมาบ้าง
 
-Stack เดียวกับ wedding table คือ Next.js 15 บน Vercel, Supabase Postgres และโหมดแก้ไขด้วย PIN
+Stack เดียวกับ wedding table คือ Next.js 15 บน Vercel และ Supabase Postgres
+
+ทั้งเว็บเปิดได้เฉพาะเจ้าของ หน้าแรกเป็นหน้า login ด้วย PIN ตัวเลข ถ้าติ๊ก "จำการเข้าสู่ระบบ" เครื่องนั้นจะอยู่ในระบบ 180 วันนับจากครั้งล่าสุดที่เปิด ถ้าไม่ติ๊กจะหลุดเมื่อปิดเบราว์เซอร์หรือครบ 12 ชั่วโมง ฐานข้อมูลเองก็ไม่ให้อ่านอะไรถ้าไม่มี session (migration `006_owner_only.sql`) และจำกัดการเดา PIN ไว้ที่ 5 ครั้งต่อ 15 นาทีต่อ IP และ 20 ครั้งต่อชั่วโมงรวมทุก IP
 
 ## เริ่มใช้งาน
 
@@ -14,7 +16,7 @@ Stack เดียวกับ wedding table คือ Next.js 15 บน Vercel,
 3. `npm install`
 4. `npm run db:migrate` เพื่อสร้างตาราง สาย ประเภทกิจกรรม badge 77 จังหวัด และประเทศ
 5. `npm run db:set-pin`
-6. `npm run db:verify` เพื่อตรวจ RLS ว่าคนทั่วไปอ่านได้อย่างเดียวและไม่เห็นรายการส่วนตัว
+6. `npm run db:verify` เพื่อตรวจ RLS
 7. `npm run dev`
 
 ## Deploy บน Vercel
@@ -57,8 +59,9 @@ Import repo นี้แล้วตั้ง Environment Variables ดังน
 
 `npm test` รัน migration จริงบน Postgres แบบ in-process (PGlite) แล้วทดสอบสิ่งต่อไปนี้
 
-- RLS และ PIN
-- รายการส่วนตัว
+- RLS และ PIN: คนที่ไม่ได้ login อ่านอะไรไม่ได้ (`tests/auth.test.ts`)
+- remember me, การหมดอายุของ session และการจำกัดการเดา PIN
+- ปฏิทินกิจกรรม สรุปสัปดาห์ และบันทึกด่วน (`tests/insights.test.ts`)
 - การเพิ่มสายใหม่ว่าไม่ทำให้ Level เดิมเปลี่ยน
 - logic ของ trace และ badge
 - MCP tools ทุกตัว

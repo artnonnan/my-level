@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   title: "My Level",
   description: "Level ของชีวิต จากทุกอย่างที่ได้เรียนรู้และได้ทำ",
   robots: { index: false, follow: false },
+  applicationName: "My Level",
+  appleWebApp: { capable: true, title: "My Level", statusBarStyle: "black" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
