@@ -23,6 +23,8 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # DATABASE_URL is an environment secret in the PRD environment
+    environment: PRD
     concurrency: migrate-production
     steps:
       - uses: actions/checkout@v4
